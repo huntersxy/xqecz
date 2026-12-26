@@ -2,6 +2,7 @@ package recommend
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 	"slices"
@@ -68,8 +69,14 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	}
 	defer r.deps.Redis.ReleaseLock(ctx, lockKey)
 
-	var rows []store.Content
+	type contentRow struct {
+		ID        uint64
+		CreatedAt string
+		ViewCount int64
+	}
+	var rows []contentRow
 	if err := r.deps.DB.WithContext(ctx).
+		Model(&store.Content{}).
 		Select("id", "created_at", "view_count").
 		Where("audit_status = ?", "approved").
 		Find(&rows).Error; err != nil {
@@ -90,9 +97,13 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 
 	items := make([]Item, 0, len(rows))
 	for _, row := range rows {
+		createdAt, err := parseCreatedAt(row.CreatedAt)
+		if err != nil {
+			continue
+		}
 		items = append(items, Item{
 			ContentID:     row.ID,
-			CreatedAtUnix: row.CreatedAt.Unix(),
+			CreatedAtUnix: createdAt.Unix(),
 			ViewCount:     row.ViewCount,
 			LikeCount:     likeMap[row.ID],
 		})
@@ -104,6 +115,15 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	}
 	slog.Info("recommend refreshed", "items", len(scored))
 	return nil
+}
+
+func parseCreatedAt(value string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05"} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed, nil
+		}
+	}
+	return time.Time{}, errors.New("invalid created_at")
 }
 
 func (r *Refresher) Start(ctx context.Context) {

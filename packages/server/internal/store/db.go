@@ -1,39 +1,30 @@
 package store
 
 import (
-	"time"
+	"errors"
+	"os"
+	"path/filepath"
 
+	"github.com/glebarez/sqlite"
 	"github.com/huntersxy/xqecz/server/internal/config"
-	"github.com/huntersxy/xqecz/server/internal/mysqldsn"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 )
 
 func Open(cfg config.Config) (*gorm.DB, error) {
-	connectTimeout := cfg.MySQL.ConnectTimeout
-	if connectTimeout <= 0 {
-		connectTimeout = cfg.MySQL.ConnMaxLifetime
-	}
-	dsn := mysqldsn.Format(mysqldsn.Options{
-		Host:      cfg.MySQL.Host,
-		Port:      cfg.MySQL.Port,
-		User:      cfg.MySQL.User,
-		Password:  cfg.MySQL.Password,
-		Database:  cfg.MySQL.Database,
-		TLS:       cfg.MySQL.TLS,
-		ParseTime: true,
-		Timeout:   int(connectTimeout / time.Second),
-	})
-
 	gormCfg := &gorm.Config{
 		NamingStrategy:         schema.NamingStrategy{SingularTable: true},
 		Logger:                 logger.Default.LogMode(logger.Warn),
 		SkipDefaultTransaction: true,
 	}
-
-	db, err := gorm.Open(mysql.Open(dsn), gormCfg)
+	if err := os.MkdirAll(filepath.Dir(cfg.SQLitePath), 0o755); err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(cfg.SQLitePath); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("SQLite path must be a regular file")
+	}
+	db, err := gorm.Open(sqlite.Open(cfg.SQLitePath), gormCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -42,8 +33,22 @@ func Open(cfg config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxOpenConns(cfg.MySQL.PoolSize)
-	sqlDB.SetMaxIdleConns(cfg.MySQL.PoolSize)
-	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetMaxOpenConns(1)
+	sqlDB.SetMaxIdleConns(1)
+	if err := os.Chmod(cfg.SQLitePath, 0o600); err != nil {
+		return nil, err
+	}
 	return db, nil
 }
+
+func InitSchema(db *gorm.DB) error {
+	if db.Dialector.Name() == "sqlite" {
+		return nil
+	}
+	return db.AutoMigrate(
+		&User{}, &Content{}, &Comment{}, &Claim{}, &Poll{}, &PollVote{},
+		&ContentLike{}, &ContentFavorite{}, &CommentReport{}, &APIKey{},
+	)
+}
+
+func SQLitePath(cfg config.Config) string { return cfg.SQLitePath }

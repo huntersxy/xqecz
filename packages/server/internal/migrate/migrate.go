@@ -29,6 +29,9 @@ func (r *runner) hasBaseSchema(ctx context.Context) bool {
 // Run applies every embedded migration that has not been recorded yet.
 func Run(ctx context.Context, db *gorm.DB) error {
 	r := newRunner(db)
+	if r.dialect == "sqlite" {
+		return r.runSQLite(ctx)
+	}
 	if err := r.ensureTable(ctx); err != nil {
 		return err
 	}
@@ -54,6 +57,35 @@ func Run(ctx context.Context, db *gorm.DB) error {
 
 	for _, version := range Versions() {
 		if applied[version] {
+			continue
+		}
+		if err := r.apply(ctx, version, files[version]); err != nil {
+			return err
+		}
+		slog.Info("migration applied", "version", version)
+	}
+	return nil
+}
+
+func (r *runner) runSQLite(ctx context.Context) error {
+	if err := r.ensureTable(ctx); err != nil {
+		return err
+	}
+	if !r.hasBaseSchema(ctx) {
+		return fmt.Errorf("数据库为空：%s", emptyDatabaseHint)
+	}
+	applied, err := r.applied(ctx)
+	if err != nil {
+		return err
+	}
+	for _, version := range Versions() {
+		if applied[version] {
+			continue
+		}
+		if isBaseline(version) {
+			if err := r.record(ctx, version); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := r.apply(ctx, version, files[version]); err != nil {

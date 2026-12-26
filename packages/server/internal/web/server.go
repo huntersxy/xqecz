@@ -118,9 +118,9 @@ func Check(deps app.Deps) {
 	if deps.DB != nil {
 		if sqlDB, err := deps.DB.DB(); err == nil {
 			if err := sqlDB.PingContext(ctx); err != nil {
-				slog.Warn("mysql unreachable", "err", err)
+				slog.Warn("database unreachable", "err", err)
 			} else {
-				slog.Info("mysql connected", "database", deps.Cfg.MySQL.Database)
+				slog.Info("database connected", "path", deps.Cfg.SQLitePath)
 			}
 		}
 	}

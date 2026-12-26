@@ -50,7 +50,11 @@ func main() {
 
 	db, err := store.Open(cfg)
 	if err != nil {
-		slog.Error("mysql init failed", "err", err)
+		slog.Error("sqlite init failed", "err", err)
+		os.Exit(1)
+	}
+	if err := store.InitSchema(db); err != nil {
+		slog.Error("database schema initialization failed", "err", err)
 		os.Exit(1)
 	}
 	migrateCtx, cancelMigrate := context.WithTimeout(context.Background(), 5*time.Minute)

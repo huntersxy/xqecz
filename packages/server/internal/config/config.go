@@ -33,18 +33,7 @@ type Config struct {
 	TinyPNGAPIKey   string
 	CompressMinSize int64
 	CompressEvery   time.Duration
-
-	MySQL struct {
-		Host            string
-		Port            int
-		User            string
-		Password        string
-		Database        string
-		PoolSize        int
-		ConnectTimeout  time.Duration
-		ConnMaxLifetime time.Duration
-		TLS             string
-	}
+	SQLitePath      string
 
 	Redis struct {
 		Host     string
@@ -80,6 +69,7 @@ func Load() Config {
 	c.TinyPNGAPIKey = strings.TrimSpace(os.Getenv("TINIFY_API_KEY"))
 	c.CompressMinSize = int64(envInt("COMPRESS_MIN_KB", 400)) << 10
 	c.CompressEvery = time.Duration(envInt("COMPRESS_INTERVAL_SECONDS", 60)) * time.Second
+	c.SQLitePath = env("SQLITE_PATH", filepath.Join(dataDir, "xqecz.db"))
 
 	c.Port = envInt("PORT", 3000)
 	for _, o := range strings.Split(env("CORS_ORIGINS", "http://localhost:5173"), ",") {
@@ -87,16 +77,6 @@ func Load() Config {
 			c.CORSOrigins = append(c.CORSOrigins, o)
 		}
 	}
-
-	c.MySQL.Host = env("MYSQL_HOST", "127.0.0.1")
-	c.MySQL.Port = envInt("MYSQL_PORT", 3306)
-	c.MySQL.User = env("MYSQL_USER", "root")
-	c.MySQL.Password = os.Getenv("MYSQL_PASSWORD")
-	c.MySQL.Database = env("MYSQL_DATABASE", "xqecz")
-	c.MySQL.PoolSize = envInt("MYSQL_POOL_SIZE", 10)
-	c.MySQL.ConnectTimeout = time.Duration(envInt("MYSQL_CONNECT_TIMEOUT", 10)) * time.Second
-	c.MySQL.ConnMaxLifetime = c.MySQL.ConnectTimeout
-	c.MySQL.TLS = strings.TrimSpace(os.Getenv("MYSQL_TLS"))
 
 	c.Redis.Host = env("REDIS_HOST", "127.0.0.1")
 	c.Redis.Port = envInt("REDIS_PORT", 6379)

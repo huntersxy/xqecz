@@ -44,7 +44,6 @@ jobs:
           GOARCH: amd64
         run: go build -ldflags="-s -w" -o xqecz-server ./cmd/server
 
-
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -67,7 +66,6 @@ jobs:
             packages/server/xqecz-server "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/xqecz-server.new"
           echo "后端二进制已上传为 $DEPLOY_DIR/xqecz-server.new"
 
-      # 迁移已内嵌在新二进制里；用新二进制执行，失败则保留旧进程继续服务。
       - name: Apply database migrations
         run: |
           set -euo pipefail
@@ -75,6 +73,7 @@ jobs:
             set -e
             cd /opt/xqecz
             chmod +x xqecz-server.new
+            test -s data/xqecz.db
             doas ./xqecz-server.new migrate -status
             doas ./xqecz-server.new migrate
             doas ./xqecz-server.new migrate -status
@@ -105,8 +104,14 @@ jobs:
           for i in $(seq 1 20); do
             code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$HEALTH_URL" || true)
             if [ "$code" = "200" ]; then
-              echo "健康检查通过：$HEALTH_URL"
-              exit 0
+              list_code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 https://api39.xiey.work/api/content/list || true)
+              tags_code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 https://api39.xiey.work/api/content/tags || true)
+              recommend_code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 https://api39.xiey.work/api/content/recommend || true)
+              if [ "$list_code" = "200" ] && [ "$tags_code" = "200" ] && [ "$recommend_code" = "200" ]; then
+                echo "生产核心接口通过：health=$code list=$list_code tags=$tags_code recommend=$recommend_code"
+                exit 0
+              fi
+              echo "核心接口尚未就绪：list=$list_code tags=$tags_code recommend=$recommend_code"
             fi
             echo "第 $i 次探测返回 $code，3s 后重试"
             sleep 3

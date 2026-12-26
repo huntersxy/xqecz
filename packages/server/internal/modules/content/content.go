@@ -219,8 +219,9 @@ func (h *Handler) queryDB(ctx context.Context, opts listOpts) (Page, error) {
 			if i > 0 {
 				cond += " OR "
 			}
-			cond += "JSON_CONTAINS(tags, JSON_QUOTE(?))"
-			args = append(args, t)
+			cond += "tags LIKE ? ESCAPE '\\'"
+			escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(t)
+			args = append(args, "%\""+escaped+"\"%")
 		}
 		db = db.Where("("+cond+")", args...)
 	}
